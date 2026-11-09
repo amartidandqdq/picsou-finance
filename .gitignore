@@ -1,0 +1,5 @@
+# Secrets et données locales — ne jamais versionner
+secrets/
+*.pem
+.env
+backups/

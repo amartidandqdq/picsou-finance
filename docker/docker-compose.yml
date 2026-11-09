@@ -1,0 +1,311 @@
+services:
+  app:
+    # Pre-built image published to GHCR by .github/workflows/docker.yml.
+    # `docker compose pull` fetches it; `docker compose up --build` rebuilds
+    # from source instead (for contributors).
+    image: ghcr.io/cloeille/picsou-finance@sha256:81ee63f8c528133b5f678c55b78179f14e055b5d25b730507436654bcc8319f2
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    restart: unless-stopped
+    ports:
+      # Plain HTTP, published on both IPv4 and IPv6 (the unqualified short form
+      # binds 0.0.0.0 *and* [::]; naming an explicit host IP would bind one
+      # family only and silently cut off IPv6 clients).
+      #
+      # Running the `tls` profile and want this port closed on the LAN so Caddy
+      # is the only way in? Add the override file, which removes this publish:
+      #   docker compose -f docker/docker-compose.yml \
+      #                  -f docker/docker-compose.no-http.yml \
+      #                  --profile tls up -d
+      # Compose cannot vary `ports` by profile, and an env-var host prefix was
+      # tried and reverted: a value missing its trailing colon expanded to
+      # `127.0.0.18080:8080` and aborted the whole stack with an opaque
+      # "invalid published port".
+      - "127.0.0.1:8080:8080"
+      - "100.66.86.108:8080:8080"
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      # /data holds auto-generated secrets, Enable Banking keys, and the
+      # wizard's crypto key. Mounted named volume so they persist across
+      # container replacement and are shared with the db when it needs them.
+      - picsou_data:/data
+      - ./secrets/enablebanking.pem:/run/secrets/enablebanking.pem:ro
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:-picsou}?sslmode=prefer
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-picsou}
+      # Match the database service fallback; entrypoint forwards this to Spring
+      # unless explicitly overridden.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-picsou}
+      # application.yml reads SPRING_DATASOURCE_PASSWORD, not POSTGRES_PASSWORD.
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
+      TR_AUTH_URL: http://tr-auth:8001
+      # Opt-in anonymous telemetry: empty DSN = feature fully inactive (docs/features/telemetry.md)
+      APP_TELEMETRY_DSN: ${APP_TELEMETRY_DSN:-}
+      APP_TELEMETRY_ENVIRONMENT: ${APP_TELEMETRY_ENVIRONMENT:-production}
+      REVOLUT_AUTH_URL: http://revolut-auth:8002
+      BOURSO_AUTH_URL: http://bourso-auth:8001
+      CAISSE_EPARGNE_AUTH_URL: http://caisse-epargne-auth:8001
+      BOURSE_DIRECT_AUTH_URL: http://bourse-direct-auth:8001
+      AMUNDI_AUTH_URL: http://amundi-auth:8001
+      FORTUNEO_AUTH_URL: http://fortuneo-auth:8001
+      CORUM_AUTH_URL: http://corum-auth:8001
+      SOFIDY_AUTH_URL: http://sofidy-auth:8001
+      AMEX_AUTH_URL: http://amex-auth:8001
+      DEGIRO_AUTH_URL: http://degiro-auth:8001
+      APP_SIDECAR_API_KEY: ${APP_SIDECAR_API_KEY:?Set APP_SIDECAR_API_KEY}
+    depends_on:
+      - db
+      - tr-auth
+      - revolut-auth
+      - bourso-auth
+      - caisse-epargne-auth
+      - bourse-direct-auth
+      - amundi-auth
+      - fortuneo-auth
+      - corum-auth
+      - sofidy-auth
+      - amex-auth
+      - degiro-auth
+    networks:
+      - default
+      - fortuneo-auth-net
+
+  # Optional TLS terminator — OFF unless the `tls` profile is requested:
+  #   docker compose -f docker/docker-compose.yml --profile tls up -d
+  # Left opt-in so it cannot collide with an ingress proxy the operator
+  # already runs (Traefik, Nginx Proxy Manager, …) over :80/:443.
+  # Certificate strategy is chosen by Caddy from PICSOU_DOMAIN — see Caddyfile.
+  proxy:
+    image: caddy:2-alpine
+    profiles: ["tls"]
+    restart: unless-stopped
+    ports:
+      - "80:80"       # ACME HTTP-01 challenge + redirect to HTTPS
+      - "443:443"
+      - "443:443/udp" # HTTP/3 — Caddy advertises h3 via Alt-Svc by default,
+                      # so without the UDP map browsers retry and fall back.
+    environment:
+      # Interpolated from docker/.env (Compose's project directory). Drives the
+      # Caddyfile's site address, which is what selects ACME vs internal CA.
+      PICSOU_DOMAIN: ${PICSOU_DOMAIN:-picsou.localhost}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # caddy_data holds issued certificates AND the internal CA root key.
+      # It must persist: losing it regenerates the root, invalidating the
+      # certificate every device was told to trust.
+      - caddy_data:/data
+      - caddy_config:/config
+    # Without this, `--profile tls up -d` reports success even when Caddy has
+    # exited — e.g. a PICSOU_DOMAIN that cannot be a certificate subject makes
+    # it abort at config-adapt time, and with `restart: unless-stopped` that
+    # becomes a restart loop the operator never sees. Probes Caddy's admin API,
+    # which only answers once the config has been loaded and the site is up.
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://127.0.0.1:2019/config/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    depends_on:
+      - app
+
+  # Shared sidecar base images (services/base). Never started (`scale: 0`).
+  # `docker compose pull` fetches them by name; their layers are the ones the
+  # published sidecars are built from, so nothing is downloaded twice.
+  # `--build` builds them before the sidecars (Compose v2.33+).
+  sidecar-python:
+    image: ghcr.io/cloeille/picsou-finance/sidecar-python@sha256:481cf948ee6d40f083e3399e7b52dea38130a1d77ad9fc2dc64cb113b29c8b29
+    build:
+      context: ../services/base
+      target: python
+    scale: 0
+
+  sidecar-chromium:
+    image: ghcr.io/cloeille/picsou-finance/sidecar-chromium@sha256:c314115b813c0f69857d158e7359e13084a607ac66f48ae3b783228866219840
+    build:
+      context: ../services/base
+      target: chromium
+    scale: 0
+
+  tr-auth:
+    image: ghcr.io/cloeille/picsou-finance/tr-auth@sha256:ea72f38b6e788a9ffc06cf581b5266706a7ca96f9564f002ee12d166697aa283
+    build:
+      context: ../services/tr-auth
+      dockerfile: Dockerfile
+      args:
+        SIDECAR_BASE: sidecar-chromium
+      additional_contexts:
+        sidecar-chromium: service:sidecar-chromium
+    restart: unless-stopped
+    environment:
+      APP_SIDECAR_API_KEY: ${APP_SIDECAR_API_KEY:?Set APP_SIDECAR_API_KEY}
+
+  revolut-auth:
+    image: ghcr.io/cloeille/picsou-finance/revolut-auth@sha256:d79a3856ad6f27b7538353c887c25ecd1486159c0b97e3751f3e10c4fbd32786
+    build:
+      context: ../services/revolut-auth
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      APP_SIDECAR_API_KEY: ${APP_SIDECAR_API_KEY:?Set APP_SIDECAR_API_KEY}
+    volumes:
+      - revolut_profiles:/data/revolut-profiles
+
+  bourso-auth:
+    image: ghcr.io/cloeille/picsou-finance/bourso-auth@sha256:3abd0edbbfccdcc73fa369d36aa1fe7f95e3584345b0d3ed0540d43c474bc1d9
+    build:
+      context: ../services/bourso-auth
+      dockerfile: Dockerfile
+      args:
+        SIDECAR_BASE: sidecar-python
+      additional_contexts:
+        sidecar-python: service:sidecar-python
+    restart: unless-stopped
+    environment:
+      APP_SIDECAR_API_KEY: ${APP_SIDECAR_API_KEY:?Set APP_SIDECAR_API_KEY}
+
+  caisse-epargne-auth:
+    image: ghcr.io/cloeille/picsou-finance/caisse-epargne-auth@sha256:3cb44a3d2925a033909b3f2a8b54222e79576226c6e5fec7f6822b590dfee140
+    build:
+      context: ../services/caisse-epargne-auth
+      dockerfile: Dockerfile
+      args:
+        SIDECAR_BASE: sidecar-chromium
+      additional_contexts:
+        sidecar-chromium: service:sidecar-chromium
+    restart: unless-stopped
+    environment:
+      APP_SIDECAR_API_KEY: ${APP_SIDECAR_API_KEY:?Set APP_SIDECAR_API_KEY}
+
+  bourse-direct-auth:
+    image: ghcr.io/cloeille/picsou-finance/bourse-direct-auth@sha256:0ffb61963620448e115340cadda7853be0018b9019c5b825b7653a854c735804
+    build:
+      context: ../services/bourse-direct-auth
+      dockerfile: Dockerfile
+      args:
+        SIDECAR_BASE: sidecar-chromium
+      additional_contexts:
+        sidecar-chromium: service:sidecar-chromium
+    restart: unless-stopped
+    environment:
+      APP_SIDECAR_API_KEY: ${APP_SIDECAR_API_KEY:?Set APP_SIDECAR_API_KEY}
+
+  amundi-auth:
+    image: ghcr.io/cloeille/picsou-finance/amundi-auth@sha256:1db0eb2f3b0bb0d8ab7bc8f7a1319b78d5eeae1ae48b911fc925c8d7bf1447c1
+    build:
+      context: ../services/amundi-auth
+      dockerfile: Dockerfile
+      args:
+        SIDECAR_BASE: sidecar-chromium
+      additional_contexts:
+        sidecar-chromium: service:sidecar-chromium
+    restart: unless-stopped
+    environment:
+      APP_SIDECAR_API_KEY: ${APP_SIDECAR_API_KEY:?Set APP_SIDECAR_API_KEY}
+
+  fortuneo-auth:
+    image: ghcr.io/cloeille/picsou-finance/fortuneo-auth@sha256:bf53b92b84420234c584ff54e5aa13b0c481e2940ce5a4b3f73ab853fe9a4641
+    build:
+      context: ../services/fortuneo-auth
+      dockerfile: Dockerfile
+      args:
+        SIDECAR_BASE: sidecar-chromium
+      additional_contexts:
+        sidecar-chromium: service:sidecar-chromium
+    restart: unless-stopped
+    environment:
+      APP_SIDECAR_API_KEY: ${APP_SIDECAR_API_KEY:?Set APP_SIDECAR_API_KEY}
+    networks:
+      - fortuneo-auth-net
+      - fortuneo-egress
+
+  corum-auth:
+    image: ghcr.io/cloeille/picsou-finance/corum-auth@sha256:a64c2f113c3c744da92d297ecf770695da7a2c01d15e1b63d2b6deaac9a31df1
+    build:
+      context: ../services/corum-auth
+      dockerfile: Dockerfile
+      args:
+        SIDECAR_BASE: sidecar-chromium
+      additional_contexts:
+        sidecar-chromium: service:sidecar-chromium
+    restart: unless-stopped
+    environment:
+      APP_SIDECAR_API_KEY: ${APP_SIDECAR_API_KEY:?Set APP_SIDECAR_API_KEY}
+
+  sofidy-auth:
+    image: ghcr.io/cloeille/picsou-finance/sofidy-auth@sha256:f019038c464d454b025d8ddfcf9624661d3129165abc671a0541474dbf2d29a4
+    build:
+      context: ../services/sofidy-auth
+      dockerfile: Dockerfile
+      args:
+        SIDECAR_BASE: sidecar-python
+      additional_contexts:
+        sidecar-python: service:sidecar-python
+    restart: unless-stopped
+    environment:
+      APP_SIDECAR_API_KEY: ${APP_SIDECAR_API_KEY:?Set APP_SIDECAR_API_KEY}
+
+
+  amex-auth:
+    image: ghcr.io/cloeille/picsou-finance/amex-auth@sha256:0cf0c9644881e3aa487118247d1c4f8a5c8fe001d2bf350ebc047512c7e33107
+    build:
+      context: ../services/amex-auth
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    init: true
+    environment:
+      APP_SIDECAR_API_KEY: ${APP_SIDECAR_API_KEY:?Set APP_SIDECAR_API_KEY}
+
+  degiro-auth:
+    image: ghcr.io/cloeille/picsou-finance/degiro-auth@sha256:a2b5d8655e05cd4894d666df8e98c11e5bf81d6bf5ab035d03d481c7c5c323e5
+    build:
+      context: ../services/degiro-auth
+      dockerfile: Dockerfile
+      args:
+        SIDECAR_BASE: sidecar-python
+      additional_contexts:
+        sidecar-python: service:sidecar-python
+    restart: unless-stopped
+    environment:
+      APP_SIDECAR_API_KEY: ${APP_SIDECAR_API_KEY:?Set APP_SIDECAR_API_KEY}
+
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-picsou}
+      POSTGRES_USER: ${POSTGRES_USER:-picsou}
+      # Both app and database receive the supplied password, or 'picsou' when
+      # POSTGRES_PASSWORD is unset or empty. The entrypoint persists that value
+      # in /data/.secrets/postgres_password for first-boot use.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-picsou}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  ollama:
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    profiles: ["ollama"]
+    volumes:
+      - ollama_models:/root/.ollama
+
+volumes:
+  pgdata:
+  picsou_data:
+  ollama_models:
+  revolut_profiles:
+  caddy_data:
+  caddy_config:
+
+networks:
+  fortuneo-auth-net:
+    driver: bridge
+    internal: true
+  fortuneo-egress:
+    driver: bridge
