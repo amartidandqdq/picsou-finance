@@ -9,9 +9,16 @@ services:
       dockerfile: docker/Dockerfile
     restart: unless-stopped
     ports:
-      # Plain HTTP, published on both IPv4 and IPv6 (the unqualified short form
-      # binds 0.0.0.0 *and* [::]; naming an explicit host IP would bind one
-      # family only and silently cut off IPv6 clients).
+      # Plain HTTP, published on loopback and on this host's Tailscale IP only
+      # (not on the LAN). Tailnet access goes through `tailscale serve`
+      # (https://m720q.taild49e80.ts.net:8471 -> 127.0.0.1:8080).
+      #
+      # Boot ordering: if dockerd starts before 100.66.86.108 exists on
+      # tailscale0, this container silently loses its network (still "Up",
+      # no ports). Seen on 2026-11-17. The host now runs
+      # /usr/local/sbin/wait-docker-net before dockerd (systemd drop-in
+      # docker.service.d/20-wait-network.conf). If it happens again:
+      #   docker compose -f docker/docker-compose.yml up -d --force-recreate --no-deps app
       #
       # Running the `tls` profile and want this port closed on the LAN so Caddy
       # is the only way in? Add the override file, which removes this publish:
