@@ -79,6 +79,11 @@ services:
     networks:
       - default
       - fortuneo-auth-net
+      # Error reports to the self-hosted Rustrak collector (project 9). The nftables
+      # hostfilter drops container -> host traffic, so the DSN in .env targets
+      # rustrak:8080 on this shared network. Only the app joins it, never the *-auth
+      # sidecars nor the database (tests/test_compose_rustrak.py).
+      - rustrak
 
   # Optional TLS terminator — OFF unless the `tls` profile is requested:
   #   docker compose -f docker/docker-compose.yml --profile tls up -d
@@ -322,3 +327,7 @@ networks:
     internal: true
   fortuneo-egress:
     driver: bridge
+  # Created by ~/projects/rustrak (10.231.0.0/24). External: this stack never creates it.
+  rustrak:
+    external: true
+    name: rustrak
