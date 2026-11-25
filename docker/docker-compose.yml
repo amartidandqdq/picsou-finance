@@ -156,6 +156,12 @@ services:
       context: ../services/revolut-auth
       dockerfile: Dockerfile
     restart: unless-stopped
+    # A restarted container keeps its /tmp: the previous Xvfb lock and socket made the new
+    # Xvfb exit ("Server is already active for display 99") and the entrypoint started
+    # uvicorn without a display (zombie Xvfb, 2026-11-22). The pinned image does not clear
+    # them (amex-auth does), so clear them here, then run the image entrypoint unchanged.
+    init: true
+    command: ["sh", "-c", "rm -f /tmp/.X99-lock /tmp/.X11-unix/X99 && exec sh entrypoint.sh"]
     environment:
       APP_SIDECAR_API_KEY: ${APP_SIDECAR_API_KEY:?Set APP_SIDECAR_API_KEY}
     volumes:
