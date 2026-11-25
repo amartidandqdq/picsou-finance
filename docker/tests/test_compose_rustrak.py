@@ -4,7 +4,8 @@ The upstream app already ships opt-in telemetry (docs/features/telemetry.md upst
 backend SDK and the browser tunnel send only to APP_TELEMETRY_DSN, and only once the instance
 admin consented (app_setting telemetry.consent = ENABLED). On m720q the nftables hostfilter
 drops container -> host traffic except 18800/53, so the app cannot use the loopback port of
-Rustrak: it joins the external Docker network "rustrak" and the DSN points at rustrak:8080.
+Rustrak: it joins the dedicated external Docker network "rustrak-picsou-finance" (internal,
+shared only with the rustrak container, compose key "rustrak") and the DSN points at rustrak:8080.
 Only the app joins it: the bank sidecars (*-auth) and the database must never be instrumented
 nor reach the collector.
 Standard library only (python3 -m unittest); needs the docker CLI to render the Compose file.
@@ -36,7 +37,7 @@ class RustrakNetwork(unittest.TestCase):
         net = config().get("networks", {}).get("rustrak")
         self.assertIsNotNone(net, "network rustrak not declared")
         self.assertIs(net.get("external"), True, net)
-        self.assertEqual(net.get("name"), "rustrak", net)
+        self.assertEqual(net.get("name"), "rustrak-picsou-finance", net)
 
     def test_app_joins_rustrak_and_keeps_its_networks(self):
         nets = networks_of(config()["services"]["app"])

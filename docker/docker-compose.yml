@@ -81,7 +81,7 @@ services:
       - fortuneo-auth-net
       # Error reports to the self-hosted Rustrak collector (project 9). The nftables
       # hostfilter drops container -> host traffic, so the DSN in .env targets
-      # rustrak:8080 on this shared network. Only the app joins it, never the *-auth
+      # rustrak:8080 on its dedicated network (rustrak-picsou-finance, shared with no other project). Only the app joins it, never the *-auth
       # sidecars nor the database (tests/test_compose_rustrak.py).
       - rustrak
 
@@ -327,7 +327,9 @@ networks:
     internal: true
   fortuneo-egress:
     driver: bridge
-  # Created by ~/projects/rustrak (10.231.0.0/24). External: this stack never creates it.
+  # Dedicated network rustrak-picsou-finance (10.231.1.48/28, internal), created by
+  # ~/projects/rustrak/scripts/networks.sh: only the rustrak container shares it.
+  # External: this stack never creates it.
   rustrak:
     external: true
-    name: rustrak
+    name: rustrak-picsou-finance
