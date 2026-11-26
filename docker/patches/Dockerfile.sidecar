@@ -1,0 +1,20 @@
+# syntax=docker/dockerfile:1
+# Patched sidecar image: the published upstream image plus the packages that have a
+# security fix. The connector code and its browser are untouched. Package lists live in
+# sidecars.tsv. Build with ./build.sh (see README.md).
+
+ARG BASE
+FROM ${BASE}
+ARG RUN_USER
+ARG SYSTEM_PACKAGES
+ARG PYTHON_PINS=-
+USER root
+RUN apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y --only-upgrade --no-install-recommends \
+        ${SYSTEM_PACKAGES} \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/*
+RUN if [ "${PYTHON_PINS}" != "-" ]; then \
+        pip install --no-cache-dir ${PYTHON_PINS} && pip check; \
+    fi
+USER ${RUN_USER}

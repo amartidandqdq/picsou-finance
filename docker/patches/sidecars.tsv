@@ -1,0 +1,12 @@
+# service	user	upstream image (base, pinned)	system packages to upgrade	python pins
+amex-auth	amex	ghcr.io/cloeille/picsou-finance/amex-auth@sha256:0cf0c9644881e3aa487118247d1c4f8a5c8fe001d2bf350ebc047512c7e33107	apt libapt-pkg6.0	-
+amundi-auth	amundi	ghcr.io/cloeille/picsou-finance/amundi-auth@sha256:1db0eb2f3b0bb0d8ab7bc8f7a1319b78d5eeae1ae48b911fc925c8d7bf1447c1	apt libapt-pkg6.0 libpcre2-8-0 perl-base	-
+bourse-direct-auth	boursedirect	ghcr.io/cloeille/picsou-finance/bourse-direct-auth@sha256:0ffb61963620448e115340cadda7853be0018b9019c5b825b7653a854c735804	apt libapt-pkg6.0 libpcre2-8-0 perl-base	-
+bourso-auth	bourso	ghcr.io/cloeille/picsou-finance/bourso-auth@sha256:3abd0edbbfccdcc73fa369d36aa1fe7f95e3584345b0d3ed0540d43c474bc1d9	apt libapt-pkg6.0 libpcre2-8-0 libssl3 openssl perl-base	-
+caisse-epargne-auth	caisse	ghcr.io/cloeille/picsou-finance/caisse-epargne-auth@sha256:3cb44a3d2925a033909b3f2a8b54222e79576226c6e5fec7f6822b590dfee140	apt libapt-pkg6.0 libpcre2-8-0 perl-base	-
+corum-auth	corum	ghcr.io/cloeille/picsou-finance/corum-auth@sha256:a64c2f113c3c744da92d297ecf770695da7a2c01d15e1b63d2b6deaac9a31df1	apt libapt-pkg6.0 libpcre2-8-0 perl-base	-
+degiro-auth	degiro	ghcr.io/cloeille/picsou-finance/degiro-auth@sha256:a2b5d8655e05cd4894d666df8e98c11e5bf81d6bf5ab035d03d481c7c5c323e5	apt libapt-pkg6.0 libpcre2-8-0 libssl3 openssl perl-base	-
+fortuneo-auth	fortuneo	ghcr.io/cloeille/picsou-finance/fortuneo-auth@sha256:bf53b92b84420234c584ff54e5aa13b0c481e2940ce5a4b3f73ab853fe9a4641	apt libapt-pkg6.0 libpcre2-8-0 perl-base	-
+revolut-auth	revoauth	ghcr.io/cloeille/picsou-finance/revolut-auth@sha256:d79a3856ad6f27b7538353c887c25ecd1486159c0b97e3751f3e10c4fbd32786	apt libapt-pkg7.0 libgssapi-krb5-2 libk5crypto3 libkrb5-3 libkrb5support0 libzstd1 zlib1g	dnspython==2.9.2
+sofidy-auth	sofidy	ghcr.io/cloeille/picsou-finance/sofidy-auth@sha256:f019038c464d454b025d8ddfcf9624661d3129165abc671a0541474dbf2d29a4	apt libapt-pkg6.0 libpcre2-8-0 libssl3 openssl perl-base	-
+tr-auth	trauth	ghcr.io/cloeille/picsou-finance/tr-auth@sha256:ea72f38b6e788a9ffc06cf581b5266706a7ca96f9564f002ee12d166697aa283	apt libapt-pkg6.0 libpcre2-8-0 perl-base	-
