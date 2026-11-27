@@ -1,4 +1,14 @@
 # ─────────────────────────────────────────────────────────────────────────
+# Select the configured site's certificate when a client connects without SNI.
+# This is important for IP-literal URLs: clients commonly omit SNI for IPs.
+# PICSOU_DOMAIN is also the site address below, so Caddy can select the matching
+# automatically managed certificate (ACME for public names, local CA otherwise).
+# ─────────────────────────────────────────────────────────────────────────
+{
+	default_sni {$PICSOU_DOMAIN:picsou.localhost}
+}
+
+# ─────────────────────────────────────────────────────────────────────────
 # Picsou — optional TLS terminator (compose profile `tls`).
 #
 # Why this exists: Enable Banking rejects plain-HTTP callback URLs for
@@ -22,26 +32,18 @@
 # certificate an HSTS entry is a one-way trap — the browser stops offering
 # the "proceed anyway" bypass and locks the user out with no in-app
 # recovery. HSTS is opt-in via HSTS_ENABLED once the cert is publicly
-# trusted; see docker/entrypoint.sh.
+# trusted; see SecurityConfig.
 # ─────────────────────────────────────────────────────────────────────────
 
 {$PICSOU_DOMAIN:picsou.localhost} {
-	# The app container serves nginx on 8080 (SPA + /api + /actuator).
-	# Caddy sets X-Forwarded-Proto/Host/For by default, which is exactly
-	# what docker/nginx.conf preserves and what the backend needs for
-	# same-origin detection (server.forward-headers-strategy=framework).
+	# The app container serves the backend on 8080 (SPA + /api + /actuator).
+	# app-tls resolves only on the dedicated Compose network, where Caddy has
+	# the exact address configured as the backend's trusted forwarded-address peer
+	# (PICSOU_PROXY_IP). Caddy sets X-Forwarded-Proto/Host/For by default and
+	# the backend reads them from that one peer only.
 	# Do NOT add `header_up X-Forwarded-For {remote_host}` here. Caddy already
 	# sets X-Forwarded-For to the real peer address and ignores whatever the
-	# client sent, because `trusted_proxies` is empty — verified by sending a
-	# spoofed `X-Forwarded-For: 10.0.0.99` through this config and observing
-	# only the peer address reach the upstream. Stating it explicitly is
-	# redundant and makes Caddy log "Unnecessary header_up X-Forwarded-For"
-	# on every start.
-	#
-	# It is worth knowing why this matters: Spring's
-	# forward-headers-strategy=framework makes getRemoteAddr() return XFF[0],
-	# and AuthController.getClientIp() uses that as the bucket4j key for the
-	# 5-attempts/15-min login and MFA-verify limits. A client-controlled XFF[0]
-	# would let an attacker mint a fresh bucket per request.
-	reverse_proxy app:8080
+	# client sent because `trusted_proxies` is empty. Stating it explicitly is
+	# redundant and makes Caddy log "Unnecessary header_up X-Forwarded-For".
+	reverse_proxy app-tls:8080
 }

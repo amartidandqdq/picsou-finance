@@ -103,6 +103,7 @@ single_container() {
 # otherwise create, back up and migrate an empty database in another Compose project.
 existing_db=$(docker_compose ps -aq db)
 existing_app=$(docker_compose ps -aq app)
+running_proxy=$(docker_compose ps -q --status running proxy)
 if (( ! fresh )) && ! { single_container "$existing_db" && single_container "$existing_app"; }; then
     echo 'No existing db and app container in the addressed Compose project.' >&2
     echo 'Pass the production project name (-p or COMPOSE_PROJECT_NAME) and the same Compose flags,' >&2
@@ -206,7 +207,8 @@ def scalar(name):
     return json.dumps(os.environ[name].replace("$", "$$"))
 
 with open(os.environ["OVERRIDE_PATH"], "w", encoding="utf-8") as out:
-    out.write("services:\n  app:\n    image: " + scalar("DEPLOY_IMAGE_VALUE") + "\n    environment:\n")
+    out.write("services:\n  data-permissions:\n    image: " + scalar("DEPLOY_IMAGE_VALUE") + "\n")
+    out.write("  app:\n    image: " + scalar("DEPLOY_IMAGE_VALUE") + "\n    environment:\n")
     out.write("      SPRING_DATASOURCE_URL: " + json.dumps("jdbc:postgresql://db:5432/" + os.environ["DEPLOY_DB_VALUE"].replace("$", "$$") + "?sslmode=prefer") + "\n")
     out.write("      SPRING_DATASOURCE_USERNAME: " + scalar("DEPLOY_USER_VALUE") + "\n")
     out.write("      SPRING_DATASOURCE_PASSWORD: " + scalar("DEPLOY_PASSWORD_VALUE") + "\n")
@@ -222,9 +224,7 @@ docker_pinned() {
 }
 run_migration_cli() {
     local operation=$1
-    docker_pinned run --pull never --rm --no-deps --entrypoint java app \
-        -Dloader.main=com.picsou.migration.ReleaseMigrationCli \
-        -cp /app/app.jar org.springframework.boot.loader.launch.PropertiesLauncher "$operation"
+    docker_pinned run --pull never --rm --no-deps --entrypoint picsou app "$operation"
 }
 
 # Rehearse against a disposable clone restored from the complete custom dump.
@@ -243,6 +243,10 @@ write_override "$db_name"
 run_migration_cli migrate
 run_migration_cli verify
 
+# The app runs as uid 1000 and `up --no-deps` skips the data-permissions service, so hand /data
+# over to it here, with the candidate image, before the app is recreated.
+docker_pinned run --pull never --rm --no-deps data-permissions
+
 docker_pinned up -d --no-deps --pull never --no-build app
 
 # The probe URL may reach another stack: first prove this project now runs the candidate.
@@ -252,6 +256,55 @@ app_state=$(docker inspect --format '{{.State.Running}} {{.Image}}' "$app_contai
 if [[ "$app_state" != "true $candidate_image" ]]; then
     echo 'The app container is not running the candidate image after cutover.' >&2
     exit 1
+fi
+
+# A restart reloads the Caddyfile but leaves old Compose network attachments intact.
+if [[ -n "$running_proxy" ]]; then
+    if ! docker_compose up -d --no-deps --force-recreate --wait --wait-timeout 60 proxy; then
+        echo 'Deployment cut over, but TLS proxy recreation or health check failed (60-second wait limit).' >&2
+        exit 1
+    fi
+    # Health only proves the admin API responds, not that app traffic uses the trusted bridge.
+    if ! docker_compose exec -T proxy wget -qO- http://127.0.0.1:2019/config/ > "$work_dir/proxy-config.json"; then
+        echo 'Deployment cut over, but TLS proxy active config could not be read from the admin API.' >&2
+        exit 1
+    fi
+    if ! python3 -I - "$work_dir/proxy-config.json" <<'PYCONFIG'
+import json
+import sys
+
+
+def upstream_dials(node):
+    if isinstance(node, dict):
+        if node.get("handler") == "reverse_proxy":
+            for upstream in node.get("upstreams", []):
+                yield upstream.get("dial", "")
+        for value in node.values():
+            yield from upstream_dials(value)
+    elif isinstance(node, list):
+        for value in node:
+            yield from upstream_dials(value)
+
+
+try:
+    with open(sys.argv[1]) as config:
+        dials = []
+        for dial in upstream_dials(json.load(config)):
+            host, separator, port = dial.partition(":")
+            dials.append(f"{host.lower()}{separator}{port}")
+    # Other sites may proxy unrelated hosts; only Picsou service names constrain this gate.
+    valid = "app-tls:8080" in dials and all(
+        dial == "app-tls:8080" or dial.split(":", 1)[0] not in {"app", "app-tls"}
+        for dial in dials
+    )
+except (OSError, ValueError, TypeError, AttributeError):
+    valid = False
+sys.exit(0 if valid else 1)
+PYCONFIG
+    then
+        echo "Deployment cut over, but TLS proxy active config is invalid; set the Caddyfile's reverse_proxy target to app-tls:8080 (remove other app targets)." >&2
+        exit 1
+    fi
 fi
 
 probe_url="$api_base/api/auth/me"
