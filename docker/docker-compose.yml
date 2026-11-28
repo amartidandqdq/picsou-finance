@@ -20,6 +20,11 @@ services:
       # /usr/local/sbin/wait-docker-net before dockerd (systemd drop-in
       # docker.service.d/20-wait-network.conf). If it happens again:
       #   docker compose -f docker/docker-compose.yml up -d --force-recreate --no-deps app
+      #
+      # Worse variant seen on 2026-11-28: after a failed bind at boot, the
+      # container keeps running but loses its `default` endpoint (db becomes
+      # unreachable, app exits in a loop). Same recovery: recreate the
+      # container with the command above.
       - "127.0.0.1:8080:8080"
       - "100.66.86.108:8080:8080"
     env_file:

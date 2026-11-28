@@ -1,11 +1,11 @@
 # picsou-finance — fiche projet et consignes agents
 
-> Dernière mise à jour de la fiche : 2026-11-27
+> Dernière mise à jour de la fiche : 2026-11-28
 
 ## Fiche projet
 
 - **À quoi ça sert** : faire tourner chez soi Picsou, un tableau de bord de finances personnelles (comptes bancaires, bourse, crypto, patrimoine). Ce dépôt contient seulement l'installation (Docker) ; l'application vient du projet d'origine.
-- **État au 2026-11-27** : Picsou 1.3.2 est installé depuis ce jour ; les 13 conteneurs (programmes isolés) sont allumés et l'application répond comme en bonne santé. La connexion d'un utilisateur et une vraie synchronisation bancaire restent à vérifier avec cette version.
+- **État au 2026-11-28** : Picsou 1.3.2 tourne normalement (13 conteneurs allumés, l'application répond). Le 28, après un redémarrage de la machine, l'application bouclait sur une erreur de connexion à la base : Docker avait décroché le conteneur `app` du réseau interne `default` après un échec de publication du port sur l'IP Tailscale au démarrage. Le conteneur a été recréé et tout est revenu. Si ça se reproduit : `docker compose -f docker/docker-compose.yml up -d --force-recreate app`.
 - **Fichiers clés** :
   - `docker/docker-compose.yml` : liste des conteneurs, versions fixées et réseaux.
   - `docker/deploy.sh` : mise à jour de l'application, avec sauvegarde et essai sur une copie de la base.
