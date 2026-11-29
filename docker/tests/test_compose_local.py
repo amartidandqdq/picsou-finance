@@ -4,12 +4,14 @@ Standard library only (python3 -m unittest); needs the docker CLI.
 """
 import functools
 import json
+import re
 import shutil
 import subprocess
 import unittest
 from pathlib import Path
 
 COMPOSE = Path(__file__).resolve().parents[1] / "docker-compose.yml"
+ENV_EXAMPLE = COMPOSE.with_name(".env.example")
 
 
 @functools.cache
@@ -34,10 +36,7 @@ def connectors():
 
 @unittest.skipUnless(shutil.which("docker"), "docker CLI needed to render the Compose file")
 class Rustrak(unittest.TestCase):
-    """The app sends its error reports to the self-hosted Rustrak (project 9). The nftables
-    hostfilter of m720q drops container -> host traffic, so the app reaches it on the
-    dedicated network rustrak-picsou-finance, created by the rustrak project. The bank
-    connectors and the database must never reach the collector."""
+    """Why: see networks.rustrak in docker-compose.yml."""
 
     def test_rustrak_is_the_existing_external_network(self):
         net = config().get("networks", {}).get("rustrak")
@@ -87,6 +86,28 @@ class TlsProxy(unittest.TestCase):
     def test_the_app_trusts_the_address_the_proxy_gets(self):
         proxy = services()["proxy"]["networks"]["tls-proxy"]["ipv4_address"]
         self.assertEqual(services()["app"]["environment"]["PICSOU_PROXY_IP"], proxy)
+
+
+def values_when_unset():
+    """{variable: value when unset} for every ${...} the Compose file interpolates."""
+    found = {}
+    for name, op, default in re.findall(r"\$\{(\w+)(?::?([-?])([^}]*))?\}", json.dumps(config())):
+        found[name] = default if op == "-" else ""
+    return found
+
+
+def listed_in_env_example():
+    lines = ENV_EXAMPLE.read_text(encoding="utf-8").splitlines()
+    return dict(m.groups() for m in map(re.compile(r"# ?([A-Z][A-Z0-9_]*)=(.*)").fullmatch, lines) if m)
+
+
+@unittest.skipUnless(shutil.which("docker"), "docker CLI needed to render the Compose file")
+class EnvExample(unittest.TestCase):
+    def test_lists_every_variable_with_the_value_compose_uses_when_unset(self):
+        expected = values_when_unset()
+        self.assertTrue(expected)
+        listed = listed_in_env_example()
+        self.assertEqual({name: listed.get(name) for name in expected}, expected)
 
 
 if __name__ == "__main__":
