@@ -4,11 +4,16 @@
 # on (bnp, lbp, banque-populaire, cic, cmes and natixis left out), loopback + Tailscale
 # ports, Rustrak network, another tls-proxy subnet.
 #
-# Upgrade: pin the new digests below, then
-#   bash docker/deploy.sh IMAGE http://127.0.0.1:8080 ~/picsou-backups/deploy
-# (backup, migrations rehearsed on a clone, then the app alone), then the connectors,
-# once their images are pulled:
-#   docker compose -f docker/docker-compose.yml up -d --no-deps --pull never --no-build CONNECTOR...
+# Line 1 is the only place that names the upstream version. Upgrade:
+#  1. Copy docker/deploy.sh, docker/Caddyfile, docker/docker-compose.no-http.yml and
+#     docker/tests/test_deploy.py unchanged from the new upstream commit (deploy.sh drives
+#     that image's `picsou migrate|verify`), merge upstream's docker-compose.yml changes
+#     here, and update version and commit in line 1.
+#  2. Pin the new digests below, then
+#       bash docker/deploy.sh IMAGE http://127.0.0.1:8080 ~/picsou-backups/deploy
+#     (backup, migrations rehearsed on a clone, then the app alone).
+#  3. Then the connectors, once their images are pulled:
+#       docker compose -f docker/docker-compose.yml up -d --no-deps --pull never --no-build CONNECTOR...
 
 # The app image; data-permissions runs the same one, and deploy.sh pins both to its candidate.
 x-app-image: &app-image ghcr.io/cloeille/picsou-finance@sha256:2678e4069170cabee07c324eb1b68199ce0e58ccf82b1d9da45dc05b373a4309
