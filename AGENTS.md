@@ -12,7 +12,7 @@
   - `docker/patches/build.sh` : construit l'image de la base de données avec son correctif de sécurité.
   - `docker/.env.example` : les réglages que lit `docker/docker-compose.yml` (le vrai `docker/.env` reste privé, ne pas le lire).
   - `docker/tests/` : tests automatiques de l'installation.
-  - Copies exactes du projet d'origine, à la version indiquée en tête de `docker/docker-compose.yml`, à ne pas modifier ici (une mise à jour les recopie toutes) : `docker/deploy.sh`, `docker/Caddyfile`, `docker/docker-compose.no-http.yml`, `docker/tests/test_deploy.py`.
+  - Copies exactes du projet d'origine, à ne pas modifier ici : les fichiers listés à l'étape 1 en tête de `docker/docker-compose.yml` (une mise à jour les recopie toutes).
 - **Lancer / tester** :
   - Démarrer : `docker compose -f docker/docker-compose.yml up -d`
   - Mettre à jour : suivre les étapes en tête de `docker/docker-compose.yml`.
