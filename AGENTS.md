@@ -1,20 +1,21 @@
 # picsou-finance — fiche projet et consignes agents
 
-> Dernière mise à jour de la fiche : 2026-11-28
+> Dernière mise à jour de la fiche : 2026-11-29
 
 ## Fiche projet
 
 - **À quoi ça sert** : faire tourner chez soi Picsou, un tableau de bord de finances personnelles (comptes bancaires, bourse, crypto, patrimoine). Ce dépôt contient seulement l'installation (Docker) ; l'application vient du projet d'origine.
-- **État au 2026-11-28** : Picsou 1.3.2 tourne normalement (13 conteneurs allumés, l'application répond). Le 28, après un redémarrage de la machine, l'application bouclait sur une erreur de connexion à la base : Docker avait décroché le conteneur `app` du réseau interne `default` après un échec de publication du port sur l'IP Tailscale au démarrage. Le conteneur a été recréé et tout est revenu. Si ça se reproduit : `docker compose -f docker/docker-compose.yml up -d --force-recreate app`.
+- **État au 2026-11-28** : Picsou 1.3.2 tourne normalement (13 conteneurs allumés, l'application répond). Le 28, après un redémarrage de la machine, l'application bouclait sur une erreur de connexion à la base : Docker avait décroché le conteneur `app` du réseau interne `default` après un échec de publication du port sur l'IP Tailscale au démarrage. Le conteneur a été recréé et tout est revenu. Si ça se reproduit : recréer le conteneur `app` avec la commande indiquée au-dessus des ports de `app` dans `docker/docker-compose.yml`.
 - **Fichiers clés** :
   - `docker/docker-compose.yml` : liste des conteneurs, versions fixées et réseaux.
   - `docker/deploy.sh` : mise à jour de l'application, avec sauvegarde et essai sur une copie de la base.
   - `docker/patches/build.sh` : construit l'image de la base de données avec son correctif de sécurité.
-  - `docker/.env.example` : liste des réglages possibles (le vrai `docker/.env` reste privé, ne pas le lire).
+  - `docker/.env.example` : les réglages que lit `docker/docker-compose.yml` (le vrai `docker/.env` reste privé, ne pas le lire).
   - `docker/tests/` : tests automatiques de l'installation.
+  - Copies exactes du projet d'origine, à ne pas modifier ici : les fichiers listés à l'étape 1 en tête de `docker/docker-compose.yml` (une mise à jour les recopie toutes).
 - **Lancer / tester** :
   - Démarrer : `docker compose -f docker/docker-compose.yml up -d`
-  - Mettre à jour l'application : `bash docker/deploy.sh <image> http://127.0.0.1:8080 ~/picsou-backups/deploy`, puis mettre à jour les connecteurs (voir l'en-tête de `docker/docker-compose.yml`).
+  - Mettre à jour : suivre les étapes en tête de `docker/docker-compose.yml`.
   - Tester : `uvx --with pytest pytest -p no:cacheprovider docker/tests`
 - **Liens** :
   - Projet d'origine : `Cloeille/picsou-finance` sur GitHub (ne jamais y pousser).
@@ -25,7 +26,6 @@
   - Sauvegardes : script `~/picsou-backup.sh` chaque nuit, puis archivage sur le Pi 5 Max.
 - **En attente** :
   - Vérifier la connexion et une synchronisation bancaire réelle avec la 1.3.2.
-  - `~/picsou-backup.sh` pointe encore vers un ancien dossier temporaire au lieu de ce dépôt : la configuration qu'il sauvegarde est périmée.
 
 ## Règle d'auto-mise-à-jour (obligatoire)
 
