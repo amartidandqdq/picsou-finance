@@ -49,9 +49,7 @@ services:
       - path: .env
         required: false
     volumes:
-      # /data holds auto-generated secrets, Enable Banking keys, and the
-      # wizard's crypto key. Mounted named volume so they persist across
-      # container replacement and are shared with the db when it needs them.
+      # /data holds the generated secrets, the Enable Banking keys and the wizard's crypto key.
       - picsou_data:/data
       - ./secrets/enablebanking.pem:/run/secrets/enablebanking.pem:ro
     environment:
@@ -63,7 +61,6 @@ services:
       # datasource password unless SPRING_DATASOURCE_PASSWORD is set.
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-picsou}
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
-      # Opt-in anonymous telemetry: empty DSN = feature fully inactive (docs/features/telemetry.md)
       APP_TELEMETRY_DSN: ${APP_TELEMETRY_DSN:-}
       APP_TELEMETRY_ENVIRONMENT: ${APP_TELEMETRY_ENVIRONMENT:-production}
       PICSOU_PROXY_IP: *proxy-ip
@@ -102,10 +99,8 @@ services:
     volumes:
       - picsou_data:/data
 
-  # Optional TLS terminator — OFF unless the `tls` profile is requested:
-  #   set `tls` in COMPOSE_PROFILES in docker/.env, then run `up -d`
-  # Left opt-in so it cannot collide with an ingress proxy the operator
-  # already runs (Traefik, Nginx Proxy Manager, …) over :80/:443.
+  # Optional TLS terminator (profile tls), opt-in so it cannot collide with an ingress
+  # proxy the operator already runs (Traefik, Nginx Proxy Manager, …) over :80/:443.
   # Certificate strategy is chosen by Caddy from PICSOU_DOMAIN — see Caddyfile.
   proxy:
     image: caddy:2-alpine
@@ -117,8 +112,6 @@ services:
       - "443:443/udp" # HTTP/3 — Caddy advertises h3 via Alt-Svc by default,
                       # so without the UDP map browsers retry and fall back.
     environment:
-      # Interpolated from docker/.env (Compose's project directory). Drives the
-      # Caddyfile's site address, which is what selects ACME vs internal CA.
       PICSOU_DOMAIN: ${PICSOU_DOMAIN:-picsou.localhost}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
