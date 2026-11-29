@@ -1,7 +1,7 @@
 # m720q deployment of upstream Picsou 1.3.2 (Cloeille/picsou-finance, commit 5c05a0f).
 # Based on the upstream docker/docker-compose.yml. Local differences: images pinned by
-# digest (patched PostgreSQL), no build sections, the 11 connectors used here always
-# on (bnp, lbp, banque-populaire, cic, cmes and natixis left out), loopback + Tailscale
+# digest (patched PostgreSQL), no build sections, the connectors used here always on
+# (bnp, lbp, banque-populaire, cic, cmes and natixis left out), loopback + Tailscale
 # ports, Rustrak network, another tls-proxy subnet.
 #
 # Line 1 is the only place that names the upstream version. Upgrade:
