@@ -17,6 +17,10 @@ x-app-image: &app-image ghcr.io/cloeille/picsou-finance@sha256:2678e4069170cabee
 # address on tls-proxy.
 x-proxy-ip: &proxy-ip ${PICSOU_PROXY_IP:-10.233.0.2}
 
+# The database account: db creates it on first start, the app logs in with it.
+x-db-user: &db-user ${POSTGRES_USER:-picsou}
+x-db-password: &db-password ${POSTGRES_PASSWORD:-picsou}
+
 # Every bank connector (*-auth): same restart policy and the shared key the app sends.
 x-connector: &connector
   restart: unless-stopped
@@ -55,11 +59,9 @@ services:
     environment:
       <<: *connector-env
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:-picsou}?sslmode=prefer
-      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-picsou}
-      # Match the database service fallback. The backend reads
-      # SPRING_DATASOURCE_PASSWORD, then POSTGRES_PASSWORD, so this is also the
-      # datasource password unless SPRING_DATASOURCE_PASSWORD is set.
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-picsou}
+      SPRING_DATASOURCE_USERNAME: *db-user
+      # The backend reads SPRING_DATASOURCE_PASSWORD, then POSTGRES_PASSWORD.
+      POSTGRES_PASSWORD: *db-password
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
       APP_TELEMETRY_DSN: ${APP_TELEMETRY_DSN:-}
       APP_TELEMETRY_ENVIRONMENT: ${APP_TELEMETRY_ENVIRONMENT:-production}
@@ -82,10 +84,6 @@ services:
       tls-proxy:
         aliases:
           - app-tls
-      # Error reports to the self-hosted Rustrak collector (project 9). The nftables
-      # hostfilter drops container -> host traffic, so the DSN in .env targets
-      # rustrak:8080 on its dedicated network (rustrak-picsou-finance, shared with no
-      # other project). Only the app joins it, never the *-auth sidecars nor the database.
       rustrak:
 
   # The app runs as uid 1000. Installs created by the former root image own /data (secrets are
@@ -203,10 +201,8 @@ services:
         required: false
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-picsou}
-      POSTGRES_USER: ${POSTGRES_USER:-picsou}
-      # Both app and database receive the supplied password, or 'picsou' when
-      # POSTGRES_PASSWORD is unset or empty. The app never generates one.
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-picsou}
+      POSTGRES_USER: *db-user
+      POSTGRES_PASSWORD: *db-password
     volumes:
       - pgdata:/var/lib/postgresql/data
 
@@ -240,9 +236,11 @@ networks:
     internal: true
   fortuneo-egress:
     driver: bridge
-  # Dedicated network rustrak-picsou-finance (10.231.1.48/28, internal), created by
-  # ~/projects/rustrak/scripts/networks.sh: only the rustrak container shares it.
-  # External: this stack never creates it.
+  # Error reports go to the self-hosted Rustrak collector (project 9). The nftables
+  # hostfilter of m720q drops container -> host traffic, so the app reaches it on this
+  # dedicated network (rustrak-picsou-finance, 10.231.1.48/28, internal), created by
+  # ~/projects/rustrak/scripts/networks.sh and shared only with the rustrak container.
+  # Only the app joins it; the *-auth connectors and the database must not.
   rustrak:
     external: true
     name: rustrak-picsou-finance
