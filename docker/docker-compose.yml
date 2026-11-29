@@ -26,11 +26,14 @@ x-proxy-ip: &proxy-ip ${PICSOU_PROXY_IP:-10.233.0.2}
 x-db-user: &db-user ${POSTGRES_USER:-picsou}
 x-db-password: &db-password ${POSTGRES_PASSWORD:-picsou}
 
-# Every bank connector (*-auth): same restart policy and the shared key the app sends.
+# The shared key the app sends to every bank connector.
+x-sidecar-key: &sidecar-key ${APP_SIDECAR_API_KEY:?Set APP_SIDECAR_API_KEY}
+
+# Every bank connector (*-auth).
 x-connector: &connector
   restart: unless-stopped
   environment: &connector-env
-    APP_SIDECAR_API_KEY: ${APP_SIDECAR_API_KEY:?Set APP_SIDECAR_API_KEY}
+    APP_SIDECAR_API_KEY: *sidecar-key
 
 services:
   app:
@@ -62,7 +65,7 @@ services:
       - picsou_data:/data
       - ./secrets/enablebanking.pem:/run/secrets/enablebanking.pem:ro
     environment:
-      <<: *connector-env
+      APP_SIDECAR_API_KEY: *sidecar-key
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:-picsou}?sslmode=prefer
       SPRING_DATASOURCE_USERNAME: *db-user
       # The backend reads SPRING_DATASOURCE_PASSWORD, then POSTGRES_PASSWORD.
