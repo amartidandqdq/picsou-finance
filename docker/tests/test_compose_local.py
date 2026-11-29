@@ -89,10 +89,10 @@ class TlsProxy(unittest.TestCase):
 
 
 def values_when_unset():
-    """{variable: value when unset} for every ${...} the Compose file interpolates."""
+    """{variable: {values when unset}} for every ${...} the Compose file interpolates."""
     found = {}
     for name, op, default in re.findall(r"\$\{(\w+)(?::?([-?])([^}]*))?\}", json.dumps(config())):
-        found[name] = default if op == "-" else ""
+        found.setdefault(name, set()).add(default if op == "-" else "")
     return found
 
 
@@ -103,11 +103,15 @@ def listed_in_env_example():
 
 @unittest.skipUnless(shutil.which("docker"), "docker CLI needed to render the Compose file")
 class EnvExample(unittest.TestCase):
-    def test_lists_every_variable_with_the_value_compose_uses_when_unset(self):
-        expected = values_when_unset()
+    def test_each_variable_has_one_value_when_unset(self):
+        several = {name: values for name, values in values_when_unset().items() if len(values) > 1}
+        self.assertEqual(several, {})
+
+    def test_lists_exactly_the_variables_compose_reads_with_their_value_when_unset(self):
+        expected = {name: min(values) for name, values in values_when_unset().items()}
         self.assertTrue(expected)
-        listed = listed_in_env_example()
-        self.assertEqual({name: listed.get(name) for name in expected}, expected)
+        # COMPOSE_PROFILES is read by the Compose CLI itself, never interpolated in the file.
+        self.assertEqual(listed_in_env_example(), {**expected, "COMPOSE_PROFILES": ""})
 
 
 if __name__ == "__main__":
