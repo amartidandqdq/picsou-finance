@@ -3,11 +3,29 @@
 # digest (patched PostgreSQL), no build sections, the 11 connectors used here always
 # on (bnp, lbp, banque-populaire, cic, cmes and natixis left out), loopback + Tailscale
 # ports, Rustrak network, another tls-proxy subnet.
-# Upgrade the app with: bash docker/deploy.sh IMAGE http://127.0.0.1:8080 ~/picsou-backups/deploy
+#
+# Upgrade: pin the new digests below, then
+#   bash docker/deploy.sh IMAGE http://127.0.0.1:8080 ~/picsou-backups/deploy
+# (backup, migrations rehearsed on a clone, then the app alone), then the connectors,
+# once their images are pulled:
+#   docker compose -f docker/docker-compose.yml up -d --no-deps --pull never --no-build CONNECTOR...
+
+# The app image; data-permissions runs the same one, and deploy.sh pins both to its candidate.
+x-app-image: &app-image ghcr.io/cloeille/picsou-finance@sha256:2678e4069170cabee07c324eb1b68199ce0e58ccf82b1d9da45dc05b373a4309
+
+# The backend trusts the forwarded client address from this peer only: Caddy's fixed
+# address on tls-proxy.
+x-proxy-ip: &proxy-ip ${PICSOU_PROXY_IP:-10.233.0.2}
+
+# Every bank connector (*-auth): same restart policy and the shared key the app sends.
+x-connector: &connector
+  restart: unless-stopped
+  environment: &connector-env
+    APP_SIDECAR_API_KEY: ${APP_SIDECAR_API_KEY:?Set APP_SIDECAR_API_KEY}
+
 services:
   app:
-    # Upstream 1.3.2, pinned by digest (see the header).
-    image: ghcr.io/cloeille/picsou-finance@sha256:2678e4069170cabee07c324eb1b68199ce0e58ccf82b1d9da45dc05b373a4309
+    image: *app-image
     restart: unless-stopped
     ports:
       # Plain HTTP, published on loopback and on this host's Tailscale IP only
@@ -37,6 +55,7 @@ services:
       - picsou_data:/data
       - ./secrets/enablebanking.pem:/run/secrets/enablebanking.pem:ro
     environment:
+      <<: *connector-env
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/${POSTGRES_DB:-picsou}?sslmode=prefer
       SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-picsou}
       # Match the database service fallback. The backend reads
@@ -47,13 +66,7 @@ services:
       # Opt-in anonymous telemetry: empty DSN = feature fully inactive (docs/features/telemetry.md)
       APP_TELEMETRY_DSN: ${APP_TELEMETRY_DSN:-}
       APP_TELEMETRY_ENVIRONMENT: ${APP_TELEMETRY_ENVIRONMENT:-production}
-      # Must match the proxy's exact address on tls-proxy below. It is the backend's only
-      # trusted forwarded-address peer.
-      PICSOU_PROXY_IP: ${PICSOU_PROXY_IP:-10.233.0.2}
-      APP_SIDECAR_API_KEY: ${APP_SIDECAR_API_KEY:?Set APP_SIDECAR_API_KEY}
-      # Optional: set APP_NATIVE_SIDECARS=true in docker/.env to run the 6 pure-HTTP
-      # connectors (bourso, cic, cmes, degiro, natixis, sofidy) natively in-process
-      # without spinning up their Python sidecar containers.
+      PICSOU_PROXY_IP: *proxy-ip
       APP_NATIVE_SIDECARS: ${APP_NATIVE_SIDECARS:-false}
     healthcheck:
       test: ["CMD", "/usr/local/bin/picsou", "healthcheck"]
@@ -74,15 +87,15 @@ services:
           - app-tls
       # Error reports to the self-hosted Rustrak collector (project 9). The nftables
       # hostfilter drops container -> host traffic, so the DSN in .env targets
-      # rustrak:8080 on its dedicated network (rustrak-picsou-finance, shared with no other project). Only the app joins it, never the *-auth
-      # sidecars nor the database (tests/test_compose_rustrak.py).
+      # rustrak:8080 on its dedicated network (rustrak-picsou-finance, shared with no
+      # other project). Only the app joins it, never the *-auth sidecars nor the database.
       rustrak:
 
   # The app runs as uid 1000. Installs created by the former root image own /data (secrets are
   # 0600 root), so hand it over once per start. Same image, no new dependency. Bind mounts where
   # chown is ignored (NAS, CIFS) need mount options uid=1000,gid=1000 instead.
   data-permissions:
-    image: ghcr.io/cloeille/picsou-finance@sha256:2678e4069170cabee07c324eb1b68199ce0e58ccf82b1d9da45dc05b373a4309
+    image: *app-image
     user: "0:0"
     entrypoint: ["chown", "-R", "1000:1000", "/data"]
     restart: "no"
@@ -132,86 +145,66 @@ services:
       # isolated network, where this exact source address is safe to trust.
       default:
       tls-proxy:
-        ipv4_address: ${PICSOU_PROXY_IP:-10.233.0.2}
+        ipv4_address: *proxy-ip
 
   tr-auth:
     image: ghcr.io/cloeille/picsou-finance/tr-auth@sha256:e6733c814f3e0caeef04671b14df8c2ba817f4b14b720eac788438f1bf238506
-    restart: unless-stopped
-    environment:
-      APP_SIDECAR_API_KEY: ${APP_SIDECAR_API_KEY:?Set APP_SIDECAR_API_KEY}
+    <<: *connector
 
   revolut-auth:
     image: ghcr.io/cloeille/picsou-finance/revolut-auth@sha256:fa956abe091a2786df14f2239ef588c322cd99fa9b1f259bc0cb2c0e1aa19f48
-    restart: unless-stopped
+    <<: *connector
     init: true
-    environment:
-      APP_SIDECAR_API_KEY: ${APP_SIDECAR_API_KEY:?Set APP_SIDECAR_API_KEY}
     volumes:
       - revolut_profiles:/data/revolut-profiles
 
   bourso-auth:
     image: ghcr.io/cloeille/picsou-finance/bourso-auth@sha256:8587f0544a9f39658da6d27ec8d60b8b8fca0d7f2e1e6d77626891d5dcc95acd
-    restart: unless-stopped
-    environment:
-      APP_SIDECAR_API_KEY: ${APP_SIDECAR_API_KEY:?Set APP_SIDECAR_API_KEY}
+    <<: *connector
 
   caisse-epargne-auth:
     image: ghcr.io/cloeille/picsou-finance/caisse-epargne-auth@sha256:7a7cbb6ac16631716dcb4230027806f8c48846fa0f8388fce7f785fe3232b5b6
-    restart: unless-stopped
+    <<: *connector
     environment:
-      APP_SIDECAR_API_KEY: ${APP_SIDECAR_API_KEY:?Set APP_SIDECAR_API_KEY}
+      <<: *connector-env
       # Diagnostics only, off unless set to 1: adds the bank's catalogue product name to the
       # log line of a contract Picsou does not import. See services/caisse-epargne-auth/README.md.
       CE_LOG_PRODUCT_DETAILS: ${CE_LOG_PRODUCT_DETAILS:-}
 
   bourse-direct-auth:
     image: ghcr.io/cloeille/picsou-finance/bourse-direct-auth@sha256:826f4b4e2b36cf274d26fd7c8d6f82cf4a788b92e547d50f619a63539e53c8ee
-    restart: unless-stopped
-    environment:
-      APP_SIDECAR_API_KEY: ${APP_SIDECAR_API_KEY:?Set APP_SIDECAR_API_KEY}
+    <<: *connector
 
   amundi-auth:
     image: ghcr.io/cloeille/picsou-finance/amundi-auth@sha256:a2419f435ecfab84d066a8da299b2a405cec91360ed32f5e18dee1ae7d742173
-    restart: unless-stopped
-    environment:
-      APP_SIDECAR_API_KEY: ${APP_SIDECAR_API_KEY:?Set APP_SIDECAR_API_KEY}
+    <<: *connector
 
   fortuneo-auth:
     image: ghcr.io/cloeille/picsou-finance/fortuneo-auth@sha256:d2d7aeebe61d6d60d52327847067379b7996b70644ce3ea287f1de230bb770fc
-    restart: unless-stopped
-    environment:
-      APP_SIDECAR_API_KEY: ${APP_SIDECAR_API_KEY:?Set APP_SIDECAR_API_KEY}
+    <<: *connector
     networks:
       - fortuneo-auth-net
       - fortuneo-egress
 
   corum-auth:
     image: ghcr.io/cloeille/picsou-finance/corum-auth@sha256:774e06119e3d34f10b0c3fae15dfe2aa84789d016357424640461c26a85a55d4
-    restart: unless-stopped
-    environment:
-      APP_SIDECAR_API_KEY: ${APP_SIDECAR_API_KEY:?Set APP_SIDECAR_API_KEY}
+    <<: *connector
 
   sofidy-auth:
     image: ghcr.io/cloeille/picsou-finance/sofidy-auth@sha256:54b32c0bb75525a02d00dd92e3a383c09d9476e5093e6372ccd3dc5cbd0391c3
-    restart: unless-stopped
-    environment:
-      APP_SIDECAR_API_KEY: ${APP_SIDECAR_API_KEY:?Set APP_SIDECAR_API_KEY}
+    <<: *connector
 
   amex-auth:
     image: ghcr.io/cloeille/picsou-finance/amex-auth@sha256:0ad4e6b41736d14b4d34e4fe9c5884ebf678d8494ebf6e72d0965c3a1031be46
-    restart: unless-stopped
+    <<: *connector
     init: true
-    environment:
-      APP_SIDECAR_API_KEY: ${APP_SIDECAR_API_KEY:?Set APP_SIDECAR_API_KEY}
 
   degiro-auth:
     image: ghcr.io/cloeille/picsou-finance/degiro-auth@sha256:fdad8629569bcc1c4d91b4b155cfa3a148ef354916a013cb8d735fff4a0fd5e1
-    restart: unless-stopped
-    environment:
-      APP_SIDECAR_API_KEY: ${APP_SIDECAR_API_KEY:?Set APP_SIDECAR_API_KEY}
+    <<: *connector
 
   db:
-    # postgres 16.16-alpine + libxml2 fix, built locally by patches/build.sh.
+    # Built on this host by patches/build.sh (patches/Dockerfile.db); in no registry.
     image: picsou-patched/db@sha256:8435489ca5ef8a46e353d22294012e283c3799f2b260c845a9635ccbf54ce1aa
     restart: unless-stopped
     env_file:

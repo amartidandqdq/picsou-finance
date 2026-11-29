@@ -1,6 +1,6 @@
 # picsou-finance — fiche projet et consignes agents
 
-> Dernière mise à jour de la fiche : 2026-11-28
+> Dernière mise à jour de la fiche : 2026-11-29
 
 ## Fiche projet
 
