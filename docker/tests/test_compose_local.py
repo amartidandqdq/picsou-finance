@@ -54,8 +54,7 @@ class Rustrak(unittest.TestCase):
         self.assertEqual(joined, {"app"})
 
     def test_the_dsn_is_never_written_in_this_public_file(self):
-        dsn = services()["app"].get("environment", {}).get("APP_TELEMETRY_DSN", "")
-        self.assertTrue(dsn.startswith("${APP_TELEMETRY_DSN"), dsn)
+        self.assertEqual(services()["app"]["environment"]["APP_TELEMETRY_DSN"], "${APP_TELEMETRY_DSN:-}")
 
 
 @unittest.skipUnless(shutil.which("docker"), "docker CLI needed to render the Compose file")
