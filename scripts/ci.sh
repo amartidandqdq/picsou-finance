@@ -5,15 +5,12 @@
 # `docker compose up` ici : les conteneurs de production ne sont pas touchés.
 set -euo pipefail
 
+# Bibliothèque partagée de la CI locale : ci_gitleaks (secrets des commits poussés).
+source "$CI_LIB"
+
 # Secrets : les commits poussés. Base connue : CI_BASE..CI_REV. Base inconnue (nouvelle branche) :
 # tous les commits de CI_REV qui ne sont encore sur aucune branche distante, pas seulement le dernier.
-echo "::: gitleaks"
-if [ -n "${CI_BASE:-}" ]; then
-  plage="$CI_BASE..$CI_REV"
-else
-  plage="$CI_REV --not --remotes"
-fi
-gitleaks git --no-banner --redact --log-opts "$plage" "$CI_REPO"
+ci_gitleaks
 
 # Tests de docker/tests (pytest) : Python 3.12 dans CI_ENV, refait à neuf quand la version change.
 # Dans le bac à sable (CI_SANDBOXED=1, pas de réseau), uv n'utilise que son cache (--offline).
