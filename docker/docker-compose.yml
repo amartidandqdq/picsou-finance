@@ -29,9 +29,19 @@ x-db-password: &db-password ${POSTGRES_PASSWORD:-picsou}
 # The shared key the app sends to every bank connector.
 x-sidecar-key: &sidecar-key ${APP_SIDECAR_API_KEY:?Set APP_SIDECAR_API_KEY}
 
-# Every bank connector (*-auth).
+# Every bank connector (*-auth). Idle use is 14-25 MiB (measured 2026-12-04), so 256 MiB leaves
+# room. The healthcheck calls the unauthenticated /health route on the port the sidecar listens
+# on (8001; revolut-auth overrides it). Camoufox connectors (revolut-auth, amex-auth) run a
+# browser, so they get 512 MiB in their own entries.
 x-connector: &connector
   restart: unless-stopped
+  mem_limit: 256m
+  healthcheck:
+    test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=3).close()"]
+    interval: 30s
+    timeout: 5s
+    retries: 3
+    start_period: 30s
   environment: &connector-env
     APP_SIDECAR_API_KEY: *sidecar-key
 
@@ -39,6 +49,7 @@ services:
   app:
     image: *app-image
     restart: unless-stopped
+    mem_limit: 512m
     ports:
       # Plain HTTP, published on loopback and on this host's Tailscale IP only
       # (not on the LAN). Tailnet access goes through `tailscale serve`
@@ -154,6 +165,13 @@ services:
     image: ghcr.io/cloeille/picsou-finance/revolut-auth@sha256:fa956abe091a2786df14f2239ef588c322cd99fa9b1f259bc0cb2c0e1aa19f48
     <<: *connector
     init: true
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8002/health', timeout=3).close()"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
     volumes:
       - revolut_profiles:/data/revolut-profiles
 
@@ -195,6 +213,7 @@ services:
     image: ghcr.io/cloeille/picsou-finance/amex-auth@sha256:0ad4e6b41736d14b4d34e4fe9c5884ebf678d8494ebf6e72d0965c3a1031be46
     <<: *connector
     init: true
+    mem_limit: 512m
 
   degiro-auth:
     image: ghcr.io/cloeille/picsou-finance/degiro-auth@sha256:fdad8629569bcc1c4d91b4b155cfa3a148ef354916a013cb8d735fff4a0fd5e1
@@ -204,6 +223,14 @@ services:
     # Built on this host by patches/build.sh (patches/Dockerfile.db); in no registry.
     image: picsou-patched/db@sha256:8435489ca5ef8a46e353d22294012e283c3799f2b260c845a9635ccbf54ce1aa
     restart: unless-stopped
+    mem_limit: 512m
+    # pg_isready ships in the postgres image. $$ keeps the variables for the container shell.
+    healthcheck:
+      test: ["CMD-SHELL", 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
     env_file:
       - path: .env
         required: false
