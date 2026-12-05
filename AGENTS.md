@@ -1,11 +1,11 @@
 # picsou-finance — fiche projet et consignes agents
 
-> Dernière mise à jour de la fiche : 2026-12-04
+> Dernière mise à jour de la fiche : 2026-12-05
 
 ## Fiche projet
 
 - **À quoi ça sert** : faire tourner chez soi Picsou, un tableau de bord de finances personnelles (comptes bancaires, bourse, crypto, patrimoine). Ce dépôt contient seulement l'installation (Docker) ; l'application vient du projet d'origine.
-- **État au 2026-11-28** : Picsou 1.3.2 tourne normalement (13 conteneurs allumés, l'application répond). Le 28, après un redémarrage de la machine, l'application bouclait sur une erreur de connexion à la base : Docker avait décroché le conteneur `app` du réseau interne `default` après un échec de publication du port sur l'IP Tailscale au démarrage. Le conteneur a été recréé et tout est revenu. Si ça se reproduit : recréer le conteneur `app` avec la commande indiquée au-dessus des ports de `app` dans `docker/docker-compose.yml`.
+- **État au 2026-11-28** : Picsou 1.3.2 tourne normalement (13 conteneurs allumés, l'application répond). Le 28, après un redémarrage de la machine, l'application bouclait sur une erreur de connexion à la base : Docker avait décroché le conteneur `app` du réseau interne `default` après un échec de publication du port sur l'IP Tailscale au démarrage. Le conteneur a été recréé et tout est revenu. Depuis le 2026-12-05, le contrôle de santé des 11 connecteurs (`*-auth`) tourne toutes les 2 minutes au lieu de 30 secondes, pour réduire la charge de Docker. Si ça se reproduit : recréer le conteneur `app` avec la commande indiquée au-dessus des ports de `app` dans `docker/docker-compose.yml`.
 - **Fichiers clés** :
   - `docker/docker-compose.yml` : liste des conteneurs, versions fixées et réseaux.
   - `docker/deploy.sh` : mise à jour de l'application, avec sauvegarde et essai sur une copie de la base.

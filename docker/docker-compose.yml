@@ -31,14 +31,16 @@ x-sidecar-key: &sidecar-key ${APP_SIDECAR_API_KEY:?Set APP_SIDECAR_API_KEY}
 
 # Every bank connector (*-auth). Idle use is 14-25 MiB (measured 2026-12-04), so 256 MiB leaves
 # room. The healthcheck calls the unauthenticated /health route on the port the sidecar listens
-# on (8001; revolut-auth overrides it). Camoufox connectors (revolut-auth, amex-auth) run a
-# browser, so they get 512 MiB in their own entries.
+# on (8001; revolut-auth overrides it). It runs every 120 s: at 30 s each connector logged ~590
+# probes a day, and the only requests seen in 24 h (2026-12-04/05) were these probes, so the
+# frequency was not buying anything.
+# Camoufox connectors (revolut-auth, amex-auth) run a browser, so they get 512 MiB in their own entries.
 x-connector: &connector
   restart: unless-stopped
   mem_limit: 256m
   healthcheck:
     test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=3).close()"]
-    interval: 30s
+    interval: 120s
     timeout: 5s
     retries: 3
     start_period: 30s
@@ -168,7 +170,7 @@ services:
     mem_limit: 512m
     healthcheck:
       test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8002/health', timeout=3).close()"]
-      interval: 30s
+      interval: 120s
       timeout: 5s
       retries: 3
       start_period: 30s
