@@ -6,6 +6,7 @@
 set -euo pipefail
 
 # Bibliothèque partagée de la CI locale : ci_gitleaks (secrets des commits poussés).
+# shellcheck source=/dev/null
 source "$CI_LIB"
 
 # Secrets : les commits poussés. Base connue : CI_BASE..CI_REV. Base inconnue (nouvelle branche) :
