@@ -1,10 +1,11 @@
 # picsou-finance — fiche projet et consignes agents
 
-> Dernière mise à jour de la fiche : 2026-12-05
+> Dernière mise à jour de la fiche : 2026-12-07
 
 ## Fiche projet
 
 - **À quoi ça sert** : faire tourner chez soi Picsou, un tableau de bord de finances personnelles (comptes bancaires, bourse, crypto, patrimoine). Ce dépôt contient seulement l'installation (Docker) ; l'application vient du projet d'origine.
+- **État au 2026-12-07** : Picsou 1.3.10 tourne (13 conteneurs en bonne santé, API 401 attendu, 9 comptes et 1324 transactions inchangés, base migrée en version 165). Durcissement repris du projet d'origine (droits retirés aux conteneurs, base sur un réseau privé `db-net`, 1 Go de plafond pour les connecteurs à navigateur). Image de base reconstruite avec les correctifs OpenSSL. Retour arrière : restaurer le dump de `~/picsou-backups/deploy/` du 07/12, puis `git revert` et relancer. Pas encore vérifié : une synchronisation bancaire réelle.
 - **État au 2026-11-28** : Picsou 1.3.2 tourne normalement (13 conteneurs allumés, l'application répond). Le 28, après un redémarrage de la machine, l'application bouclait sur une erreur de connexion à la base : Docker avait décroché le conteneur `app` du réseau interne `default` après un échec de publication du port sur l'IP Tailscale au démarrage. Le conteneur a été recréé et tout est revenu. Depuis le 2026-12-05, le contrôle de santé des 11 connecteurs (`*-auth`) tourne toutes les 2 minutes au lieu de 30 secondes, pour réduire la charge de Docker. Si ça se reproduit : recréer le conteneur `app` avec la commande indiquée au-dessus des ports de `app` dans `docker/docker-compose.yml`.
 - **Fichiers clés** :
   - `docker/docker-compose.yml` : liste des conteneurs, versions fixées et réseaux.
@@ -26,7 +27,7 @@
   - Rustrak (suivi des erreurs, projet 9) : réseau dédié prévu ; bon fonctionnement avec la 1.3.2 à préciser.
   - Sauvegardes : script `~/picsou-backup.sh` chaque nuit, puis archivage sur le Pi 5 Max.
 - **En attente** :
-  - Vérifier la connexion et une synchronisation bancaire réelle avec la 1.3.2.
+  - Vérifier la connexion et une synchronisation bancaire réelle avec la 1.3.10.
 
 ## CI locale
 

@@ -1,4 +1,4 @@
-# m720q deployment of upstream Picsou 1.3.2 (Cloeille/picsou-finance, commit 5c05a0f).
+# m720q deployment of upstream Picsou 1.3.10 (Cloeille/picsou-finance, commit ac56870).
 # Based on the upstream docker/docker-compose.yml. Local differences: images pinned by
 # digest (patched PostgreSQL), no build sections, the connectors used here always on
 # (bnp, lbp, banque-populaire, cic, cmes and natixis left out), loopback + Tailscale
@@ -16,7 +16,7 @@
 #       docker compose -f docker/docker-compose.yml up -d --no-deps --pull never --no-build CONNECTOR...
 
 # The app image; data-permissions runs the same one, and deploy.sh pins both to its candidate.
-x-app-image: &app-image ghcr.io/cloeille/picsou-finance@sha256:2678e4069170cabee07c324eb1b68199ce0e58ccf82b1d9da45dc05b373a4309
+x-app-image: &app-image ghcr.io/cloeille/picsou-finance@sha256:2842d4f41e2ef7238b57a6eea3cc2a4cfb9e02efc3616e48d2f07d0f1619ca8c
 
 # The backend trusts the forwarded client address from this peer only: Caddy's fixed
 # address on tls-proxy.
@@ -29,15 +29,16 @@ x-db-password: &db-password ${POSTGRES_PASSWORD:-picsou}
 # The shared key the app sends to every bank connector.
 x-sidecar-key: &sidecar-key ${APP_SIDECAR_API_KEY:?Set APP_SIDECAR_API_KEY}
 
-# Every bank connector (*-auth). Idle use is 14-25 MiB (measured 2026-12-04), so 256 MiB leaves
-# room. The healthcheck calls the unauthenticated /health route on the port the sidecar listens
-# on (8001; revolut-auth overrides it). It runs every 120 s: at 30 s each connector logged ~590
-# probes a day, and the only requests seen in 24 h (2026-12-04/05) were these probes, so the
-# frequency was not buying anything.
-# Camoufox connectors (revolut-auth, amex-auth) run a browser, so they get 512 MiB in their own entries.
+# Every bank connector (*-auth). Limits and hardening follow upstream: 256 MiB for the plain
+# Python connectors, 1 GiB (set in their own entries) for those that drive a browser. The
+# healthcheck calls the unauthenticated /health route on the port the sidecar listens on
+# (8001; revolut-auth overrides it). It runs every 120 s: at 30 s each connector logged ~590
+# probes a day, and the only requests seen in 24 h (2026-12-04/05) were these probes.
 x-connector: &connector
   restart: unless-stopped
   mem_limit: 256m
+  cap_drop: ["ALL"]
+  security_opt: ["no-new-privileges:true"]
   healthcheck:
     test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=3).close()"]
     interval: 120s
@@ -52,6 +53,8 @@ services:
     image: *app-image
     restart: unless-stopped
     mem_limit: 512m
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
     ports:
       # Plain HTTP, published on loopback and on this host's Tailscale IP only
       # (not on the LAN). Tailnet access goes through `tailscale serve`
@@ -96,11 +99,12 @@ services:
       retries: 3
     depends_on:
       db:
-        condition: service_started
+        condition: service_healthy
       data-permissions:
         condition: service_completed_successfully
     networks:
       default:
+      db-net:
       fortuneo-auth-net:
       tls-proxy:
         aliases:
@@ -122,7 +126,7 @@ services:
   # proxy the operator already runs (Traefik, Nginx Proxy Manager, …) over :80/:443.
   # Certificate strategy is chosen by Caddy from PICSOU_DOMAIN — see Caddyfile.
   proxy:
-    image: caddy:2-alpine
+    image: caddy:2.11-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
     profiles: ["tls"]
     restart: unless-stopped
     ports:
@@ -160,14 +164,15 @@ services:
         ipv4_address: *proxy-ip
 
   tr-auth:
-    image: ghcr.io/cloeille/picsou-finance/tr-auth@sha256:e6733c814f3e0caeef04671b14df8c2ba817f4b14b720eac788438f1bf238506
+    image: ghcr.io/cloeille/picsou-finance/tr-auth@sha256:3779c7e02fb5ea86b6621ef63a6c51c0de3830161878241a37425297d4f105df
     <<: *connector
+    mem_limit: 1g
 
   revolut-auth:
-    image: ghcr.io/cloeille/picsou-finance/revolut-auth@sha256:fa956abe091a2786df14f2239ef588c322cd99fa9b1f259bc0cb2c0e1aa19f48
+    image: ghcr.io/cloeille/picsou-finance/revolut-auth@sha256:8e24285d28b4dcd149013607dd56ccca6925d06ba139ed2c94d5e481330c6c91
     <<: *connector
     init: true
-    mem_limit: 512m
+    mem_limit: 1g
     healthcheck:
       test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8002/health', timeout=3).close()"]
       interval: 120s
@@ -178,52 +183,57 @@ services:
       - revolut_profiles:/data/revolut-profiles
 
   bourso-auth:
-    image: ghcr.io/cloeille/picsou-finance/bourso-auth@sha256:8587f0544a9f39658da6d27ec8d60b8b8fca0d7f2e1e6d77626891d5dcc95acd
+    image: ghcr.io/cloeille/picsou-finance/bourso-auth@sha256:be5d6299e50e6afdeff40a7d2e66793f6ea7f92b6d1e771812c27a6778e17b2c
     <<: *connector
 
   caisse-epargne-auth:
-    image: ghcr.io/cloeille/picsou-finance/caisse-epargne-auth@sha256:7a7cbb6ac16631716dcb4230027806f8c48846fa0f8388fce7f785fe3232b5b6
+    image: ghcr.io/cloeille/picsou-finance/caisse-epargne-auth@sha256:b38eca9b6da4e0e36cf6f2e89483949105ca7eff6a76836e906d0f0ca01e7170
     <<: *connector
+    mem_limit: 1g
     environment:
       <<: *connector-env
       CE_LOG_PRODUCT_DETAILS: ${CE_LOG_PRODUCT_DETAILS:-}
 
   bourse-direct-auth:
-    image: ghcr.io/cloeille/picsou-finance/bourse-direct-auth@sha256:826f4b4e2b36cf274d26fd7c8d6f82cf4a788b92e547d50f619a63539e53c8ee
+    image: ghcr.io/cloeille/picsou-finance/bourse-direct-auth@sha256:6a57204be39d72dfd1db5d5333765776b4e32297663a4419753d35de51d8368e
     <<: *connector
+    mem_limit: 1g
 
   amundi-auth:
-    image: ghcr.io/cloeille/picsou-finance/amundi-auth@sha256:a2419f435ecfab84d066a8da299b2a405cec91360ed32f5e18dee1ae7d742173
+    image: ghcr.io/cloeille/picsou-finance/amundi-auth@sha256:126c8237fd2b726af8eeff9ea32809c01087bf4d64c63035103a746fa19a1161
     <<: *connector
+    mem_limit: 1g
 
   fortuneo-auth:
-    image: ghcr.io/cloeille/picsou-finance/fortuneo-auth@sha256:d2d7aeebe61d6d60d52327847067379b7996b70644ce3ea287f1de230bb770fc
+    image: ghcr.io/cloeille/picsou-finance/fortuneo-auth@sha256:629be6339cc25b2dadad0bd2901235e8f4af441ceb2b09f30066ced219e40f0b
     <<: *connector
+    mem_limit: 1g
     networks:
       - fortuneo-auth-net
       - fortuneo-egress
 
   corum-auth:
-    image: ghcr.io/cloeille/picsou-finance/corum-auth@sha256:774e06119e3d34f10b0c3fae15dfe2aa84789d016357424640461c26a85a55d4
+    image: ghcr.io/cloeille/picsou-finance/corum-auth@sha256:d67a08367e9f403a23ae874addf9cff99fc95c575ac43f31dd34312cc3258a06
     <<: *connector
+    mem_limit: 1g
 
   sofidy-auth:
-    image: ghcr.io/cloeille/picsou-finance/sofidy-auth@sha256:54b32c0bb75525a02d00dd92e3a383c09d9476e5093e6372ccd3dc5cbd0391c3
+    image: ghcr.io/cloeille/picsou-finance/sofidy-auth@sha256:ecb0dc9c0d23783d576f2fe180aa4a5cd8301ccfc1f10df81864c6fc241a39ce
     <<: *connector
 
   amex-auth:
-    image: ghcr.io/cloeille/picsou-finance/amex-auth@sha256:0ad4e6b41736d14b4d34e4fe9c5884ebf678d8494ebf6e72d0965c3a1031be46
+    image: ghcr.io/cloeille/picsou-finance/amex-auth@sha256:e06bf3c91c5c51b7e19cf5cf20896583a377109087e8901b9962517f8ddcbce1
     <<: *connector
     init: true
-    mem_limit: 512m
+    mem_limit: 1g
 
   degiro-auth:
-    image: ghcr.io/cloeille/picsou-finance/degiro-auth@sha256:fdad8629569bcc1c4d91b4b155cfa3a148ef354916a013cb8d735fff4a0fd5e1
+    image: ghcr.io/cloeille/picsou-finance/degiro-auth@sha256:2254e6c5866f2692c9f237f325eb8ca8d3dd8e1782d030af76bc36a1f86e9249
     <<: *connector
 
   db:
     # Built on this host by patches/build.sh (patches/Dockerfile.db); in no registry.
-    image: picsou-patched/db@sha256:8435489ca5ef8a46e353d22294012e283c3799f2b260c845a9635ccbf54ce1aa
+    image: picsou-patched/db@sha256:1474febd83d32f5ae4f089a9556ca44e84b9ce429095b7ac88e27ae7f0a39081
     restart: unless-stopped
     mem_limit: 512m
     # pg_isready ships in the postgres image. $$ keeps the variables for the container shell.
@@ -242,9 +252,11 @@ services:
       POSTGRES_PASSWORD: *db-password
     volumes:
       - pgdata:/var/lib/postgresql/data
+    networks:
+      - db-net
 
   ollama:
-    image: ollama/ollama:latest
+    image: ollama/ollama:0.40.19@sha256:7e8c7ba387b11b09dcce1eff1118b1ab433564ed263434a7730c209f2ee346f4
     restart: unless-stopped
     profiles: ["ollama"]
     volumes:
@@ -259,6 +271,10 @@ volumes:
   caddy_config:
 
 networks:
+  # The database is reachable by the app only, with no way out.
+  db-net:
+    driver: bridge
+    internal: true
   # Upstream default 172.30.253.0/29 overlaps jaeger_default (172.30.0.0/16) on m720q.
   tls-proxy:
     driver: bridge
