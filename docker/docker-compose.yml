@@ -91,7 +91,7 @@ services:
       APP_TELEMETRY_DSN: ${APP_TELEMETRY_DSN:-}
       APP_TELEMETRY_ENVIRONMENT: ${APP_TELEMETRY_ENVIRONMENT:-production}
       PICSOU_PROXY_IP: *proxy-ip
-      APP_NATIVE_SIDECARS: ${APP_NATIVE_SIDECARS:-false}
+      APP_NATIVE_SIDECARS: ${APP_NATIVE_SIDECARS:-true}
     healthcheck:
       test: ["CMD", "/usr/local/bin/picsou", "healthcheck"]
       interval: 120s
@@ -174,6 +174,7 @@ services:
   revolut-auth:
     image: ghcr.io/cloeille/picsou-finance/revolut-auth@sha256:8e24285d28b4dcd149013607dd56ccca6925d06ba139ed2c94d5e481330c6c91
     <<: *connector
+    profiles: ["extra-connectors"]
     init: true
     mem_limit: 1g
     healthcheck:
@@ -189,10 +190,12 @@ services:
   bourso-auth:
     image: ghcr.io/cloeille/picsou-finance/bourso-auth@sha256:be5d6299e50e6afdeff40a7d2e66793f6ea7f92b6d1e771812c27a6778e17b2c
     <<: *connector
+    profiles: ["extra-connectors"]
 
   caisse-epargne-auth:
     image: ghcr.io/cloeille/picsou-finance/caisse-epargne-auth@sha256:b38eca9b6da4e0e36cf6f2e89483949105ca7eff6a76836e906d0f0ca01e7170
     <<: *connector
+    profiles: ["extra-connectors"]
     mem_limit: 1g
     environment:
       <<: *connector-env
@@ -201,11 +204,13 @@ services:
   bourse-direct-auth:
     image: ghcr.io/cloeille/picsou-finance/bourse-direct-auth@sha256:6a57204be39d72dfd1db5d5333765776b4e32297663a4419753d35de51d8368e
     <<: *connector
+    profiles: ["extra-connectors"]
     mem_limit: 1g
 
   amundi-auth:
     image: ghcr.io/cloeille/picsou-finance/amundi-auth@sha256:126c8237fd2b726af8eeff9ea32809c01087bf4d64c63035103a746fa19a1161
     <<: *connector
+    profiles: ["extra-connectors"]
     mem_limit: 1g
 
   fortuneo-auth:
@@ -219,21 +224,25 @@ services:
   corum-auth:
     image: ghcr.io/cloeille/picsou-finance/corum-auth@sha256:d67a08367e9f403a23ae874addf9cff99fc95c575ac43f31dd34312cc3258a06
     <<: *connector
+    profiles: ["extra-connectors"]
     mem_limit: 1g
 
   sofidy-auth:
     image: ghcr.io/cloeille/picsou-finance/sofidy-auth@sha256:ecb0dc9c0d23783d576f2fe180aa4a5cd8301ccfc1f10df81864c6fc241a39ce
     <<: *connector
+    profiles: ["extra-connectors"]
 
   amex-auth:
     image: ghcr.io/cloeille/picsou-finance/amex-auth@sha256:e06bf3c91c5c51b7e19cf5cf20896583a377109087e8901b9962517f8ddcbce1
     <<: *connector
+    profiles: ["extra-connectors"]
     init: true
     mem_limit: 1g
 
   degiro-auth:
     image: ghcr.io/cloeille/picsou-finance/degiro-auth@sha256:2254e6c5866f2692c9f237f325eb8ca8d3dd8e1782d030af76bc36a1f86e9249
     <<: *connector
+    profiles: ["extra-connectors"]
 
   db:
     # Built on this host by patches/build.sh (patches/Dockerfile.db); in no registry.
