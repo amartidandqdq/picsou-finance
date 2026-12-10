@@ -1,10 +1,11 @@
 # picsou-finance — fiche projet et consignes agents
 
-> Dernière mise à jour de la fiche : 2026-12-09
+> Dernière mise à jour de la fiche : 2026-12-10
 
 ## Fiche projet
 
 - **À quoi ça sert** : faire tourner chez soi Picsou, un tableau de bord de finances personnelles (comptes bancaires, bourse, crypto, patrimoine). Ce dépôt contient seulement l'installation (Docker) ; l'application vient du projet d'origine.
+- **État au 2026-12-10** : `docker/patches/Dockerfile.db` mis à jour (`apk upgrade --no-cache`), image `picsou-patched/db` reconstruite, épinglée dans `docker/docker-compose.yml` et conteneur `db` redémarré.
 - **État au 2026-12-09 (connecteurs inutilisés mis en veille)** : `APP_NATIVE_SIDECARS=true` activé par défaut, et les 9 connecteurs `*-auth` sans compte configuré (`revolut`, `bourso`, `caisse-epargne`, `bourse-direct`, `amundi`, `corum`, `sofidy`, `amex`, `degiro`) placés sous le profil `extra-connectors` (seuls `tr-auth` et `fortuneo-auth` restent actifs par défaut).
 - **État au 2026-12-09 (healthchecks espacés)** : contrôles de santé Docker espacés à `120s` (`app`, `db`, `proxy`) et `300s` (les 11 connecteurs `*-auth`), avec `start_interval: 5s`.
 - **État au 2026-12-07** : Picsou 1.3.10 tourne (13 conteneurs en bonne santé, API 401 attendu, 9 comptes et 1324 transactions inchangés, base migrée en version 165). Durcissement repris du projet d'origine (droits retirés aux conteneurs, base sur un réseau privé `db-net`, 1 Go de plafond pour les connecteurs à navigateur). Image de base reconstruite avec les correctifs OpenSSL. Retour arrière : restaurer le dump de `~/picsou-backups/deploy/` du 07/12, puis `git revert` et relancer. Pas encore vérifié : une synchronisation bancaire réelle.

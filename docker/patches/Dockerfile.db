@@ -2,4 +2,4 @@
 # Official PostgreSQL 16.16 (minor release, no dump/restore) plus the libxml2 and OpenSSL fixes
 # that the official image does not carry yet. Build with ./build.sh.
 FROM postgres:16.16-alpine3.24@sha256:f2f98726820d0342055351c6e9d36e705f5bfffb3dd53ff556325114b08afb6d
-RUN apk upgrade --no-cache libxml2 libcrypto3 libssl3
+RUN apk upgrade --no-cache

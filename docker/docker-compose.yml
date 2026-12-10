@@ -246,7 +246,7 @@ services:
 
   db:
     # Built on this host by patches/build.sh (patches/Dockerfile.db); in no registry.
-    image: picsou-patched/db@sha256:1474febd83d32f5ae4f089a9556ca44e84b9ce429095b7ac88e27ae7f0a39081
+    image: picsou-patched/db@sha256:c4b6d2a49ae8360e9a9f4d8a93eefe61c1b462f4c0333824d53a2fc3acd9571c
     restart: unless-stopped
     mem_limit: 512m
     # pg_isready ships in the postgres image. $$ keeps the variables for the container shell.
