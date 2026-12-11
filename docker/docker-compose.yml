@@ -40,7 +40,7 @@ x-connector: &connector
   cap_drop: ["ALL"]
   security_opt: ["no-new-privileges:true"]
   healthcheck:
-    test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=3).close()"]
+    test: ["CMD", "python3", "-S", "-c", "import socket; s=socket.create_connection(('127.0.0.1',8001),3); s.sendall(b'GET /health HTTP/1.0\\r\\nHost: 127.0.0.1\\r\\n\\r\\n'); r=s.recv(16); s.close(); assert b'200' in r"]
     interval: 300s
     start_interval: 5s
     timeout: 5s
@@ -178,7 +178,7 @@ services:
     init: true
     mem_limit: 1g
     healthcheck:
-      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8002/health', timeout=3).close()"]
+      test: ["CMD", "python3", "-S", "-c", "import socket; s=socket.create_connection(('127.0.0.1',8002),3); s.sendall(b'GET /health HTTP/1.0\\r\\nHost: 127.0.0.1\\r\\n\\r\\n'); r=s.recv(16); s.close(); assert b'200' in r"]
       interval: 300s
       start_interval: 5s
       timeout: 5s
@@ -249,6 +249,23 @@ services:
     image: picsou-patched/db@sha256:ddfbb8a4935d9f5f481d53e0c78c5f8d5235647f8c86de7c18a5d217ec6e19b8
     restart: unless-stopped
     mem_limit: 512m
+    # SSD + 512 MiB OLTP tuning: disable LLVM JIT overhead, lower random_page_cost, bound connections.
+    command:
+      - postgres
+      - -c
+      - shared_buffers=128MB
+      - -c
+      - effective_cache_size=384MB
+      - -c
+      - work_mem=8MB
+      - -c
+      - maintenance_work_mem=64MB
+      - -c
+      - random_page_cost=1.1
+      - -c
+      - jit=off
+      - -c
+      - max_connections=30
     # pg_isready ships in the postgres image. $$ keeps the variables for the container shell.
     healthcheck:
       test: ["CMD-SHELL", 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']

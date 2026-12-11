@@ -80,6 +80,17 @@ class Connectors(unittest.TestCase):
             if "picsou" in service.get("image", ""):
                 self.assertIn("@sha256:", service["image"], name)
 
+    def test_connector_healthchecks_use_lightweight_python_socket(self):
+        for name, svc in connectors().items():
+            test_cmd = svc.get("healthcheck", {}).get("test", [])
+            self.assertIn("-S", test_cmd, name)
+            self.assertNotIn("urllib.request", " ".join(test_cmd), name)
+
+    def test_db_has_ssd_oltp_tuning(self):
+        cmd = services()["db"].get("command", [])
+        self.assertIn("jit=off", cmd)
+        self.assertIn("random_page_cost=1.1", cmd)
+
 
 @unittest.skipUnless(shutil.which("docker"), "docker CLI needed to render the Compose file")
 class TlsProxy(unittest.TestCase):

@@ -1,10 +1,11 @@
 # picsou-finance — fiche projet et consignes agents
 
-> Dernière mise à jour de la fiche : 2026-12-10
+> Dernière mise à jour de la fiche : 2026-12-11
 
 ## Fiche projet
 
 - **À quoi ça sert** : faire tourner chez soi Picsou, un tableau de bord de finances personnelles (comptes bancaires, bourse, crypto, patrimoine). Ce dépôt contient seulement l'installation (Docker) ; l'application vient du projet d'origine.
+- **État au 2026-12-11** : contrôles de santé des connecteurs `*-auth` allégés (`python3 -S` + `socket` au lieu de `urllib.request`, ~126 ms au lieu de ~367 ms, soit 2,9x plus rapide) et réglages PostgreSQL ajoutés dans `docker/docker-compose.yml` pour SSD et 512 Mo (`jit=off`, `random_page_cost=1.1`, `work_mem=8MB`, `effective_cache_size=384MB`, `max_connections=30`).
 - **État au 2026-12-10** : `docker/patches/Dockerfile.db` mis à jour (`postgres:16.16-alpine3.25@sha256:a0aa83bb…` + `apk upgrade --no-cache`), image `picsou-patched/db` reconstruite, épinglée dans `docker/docker-compose.yml` et conteneur `db` redémarré.
 - **État au 2026-12-09 (connecteurs inutilisés mis en veille)** : `APP_NATIVE_SIDECARS=true` activé par défaut, et les 9 connecteurs `*-auth` sans compte configuré (`revolut`, `bourso`, `caisse-epargne`, `bourse-direct`, `amundi`, `corum`, `sofidy`, `amex`, `degiro`) placés sous le profil `extra-connectors` (seuls `tr-auth` et `fortuneo-auth` restent actifs par défaut).
 - **État au 2026-12-09 (healthchecks espacés)** : contrôles de santé Docker espacés à `120s` (`app`, `db`, `proxy`) et `300s` (les 11 connecteurs `*-auth`), avec `start_interval: 5s`.
